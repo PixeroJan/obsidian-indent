@@ -1,0 +1,144 @@
+"use strict";
+var __defProp = Object.defineProperty;
+var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
+var __getOwnPropNames = Object.getOwnPropertyNames;
+var __hasOwnProp = Object.prototype.hasOwnProperty;
+var __export = (target, all) => {
+  for (var name in all)
+    __defProp(target, name, { get: all[name], enumerable: true });
+};
+var __copyProps = (to, from, except, desc) => {
+  if (from && typeof from === "object" || typeof from === "function") {
+    for (let key of __getOwnPropNames(from))
+      if (!__hasOwnProp.call(to, key) && key !== except)
+        __defProp(to, key, { get: () => from[key], enumerable: !(desc = __getOwnPropDesc(from, key)) || desc.enumerable });
+  }
+  return to;
+};
+var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: true }), mod);
+
+// main.ts
+var main_exports = {};
+__export(main_exports, {
+  default: () => IndentPlugin
+});
+module.exports = __toCommonJS(main_exports);
+var import_obsidian = require("obsidian");
+var DEFAULT_SETTINGS = {
+  enabled: true
+};
+var ZWNJ = "\u200C";
+function isFenceLine(text) {
+  return /^\s{0,3}(?:```|~~~)/.test(text);
+}
+function looksLikeListOrQuote(text) {
+  return /^(?:[-+*]\s+|\d+[.)]\s+|>\s+)/.test(text);
+}
+function normalizeIndentedLines(editor) {
+  let insideFence = false;
+  editor.processLines(
+    (_, text) => {
+      if (isFenceLine(text)) {
+        insideFence = !insideFence;
+        return { skip: true };
+      }
+      return { skip: insideFence };
+    },
+    (line, text, state) => {
+      if (!state || state.skip) return;
+      if (text.startsWith(ZWNJ)) return;
+      const match = text.match(/^[\t ]+/);
+      if (!match) return;
+      const leading = match[0];
+      const rest = text.slice(leading.length);
+      const hasTab = leading.includes("	");
+      if (!hasTab && leading.length < 4) return;
+      if (isFenceLine(rest) || looksLikeListOrQuote(rest)) return;
+      return {
+        from: { line, ch: 0 },
+        to: { line, ch: leading.length },
+        text: ZWNJ + leading
+      };
+    }
+  );
+}
+var IndentPlugin = class extends import_obsidian.Plugin {
+  constructor() {
+    super(...arguments);
+    this.applying = false;
+  }
+  async onload() {
+    await this.loadSettings();
+    this.registerEvent(
+      this.app.workspace.on("editor-change", (editor) => {
+        if (!this.settings.enabled) return;
+        if (this.applying) return;
+        this.applying = true;
+        try {
+          normalizeIndentedLines(editor);
+        } finally {
+          setTimeout(() => {
+            this.applying = false;
+          }, 0);
+        }
+      })
+    );
+    this.addCommand({
+      id: "indent-clean-zwnj",
+      name: "Remove indentation markers (ZWNJ) from current note",
+      callback: () => this.cleanZwnjFromActiveEditor()
+    });
+    this.addSettingTab(new IndentSettingTab(this.app, this));
+  }
+  cleanZwnjFromActiveEditor() {
+    const view = this.app.workspace.getActiveViewOfType(import_obsidian.MarkdownView);
+    if (!view) return;
+    const editor = view.editor;
+    const lineCount = editor.lineCount();
+    const changes = [];
+    for (let line = 0; line < lineCount; line++) {
+      const text = editor.getLine(line);
+      if (text.startsWith(ZWNJ)) {
+        changes.push({ line, text: text.slice(1) });
+      }
+    }
+    if (!changes.length) return;
+    for (const change of changes) {
+      editor.setLine(change.line, change.text);
+    }
+  }
+  async updateExtension() {
+  }
+  getEnabled() {
+    return this.settings.enabled;
+  }
+  async setEnabled(enabled) {
+    this.settings.enabled = enabled;
+    await this.saveSettings();
+  }
+  async loadSettings() {
+    this.settings = Object.assign({}, DEFAULT_SETTINGS, await this.loadData());
+  }
+  async saveSettings() {
+    await this.saveData(this.settings);
+    await this.updateExtension();
+  }
+};
+var IndentSettingTab = class extends import_obsidian.PluginSettingTab {
+  constructor(app, plugin) {
+    super(app, plugin);
+    this.plugin = plugin;
+  }
+  display() {
+    const { containerEl } = this;
+    containerEl.empty();
+    new import_obsidian.Setting(containerEl).setName("Disable indented code blocks").setDesc(
+      "Treat indented lines as normal text instead of code blocks in Live Preview."
+    ).addToggle(
+      (toggle) => toggle.setValue(this.plugin.getEnabled()).onChange(async (value) => {
+        await this.plugin.setEnabled(value);
+      })
+    );
+  }
+};
+//# sourceMappingURL=main.js.map

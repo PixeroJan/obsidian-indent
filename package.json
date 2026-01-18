@@ -1,0 +1,15 @@
+{
+  "name": "obsidian-indent",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "build": "node esbuild.config.mjs",
+    "dev": "node esbuild.config.mjs --watch"
+  },
+  "devDependencies": {
+    "@types/node": "^20.11.30",
+    "esbuild": "^0.24.0",
+    "obsidian": "^1.5.12",
+    "typescript": "^5.5.4"
+  }
+}

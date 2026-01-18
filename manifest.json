@@ -1,0 +1,10 @@
+{
+  "id": "indent",
+  "name": "Indent",
+  "version": "1.0.0",
+  "minAppVersion": "1.5.3",
+  "description": "Disable indented code blocks so tabs/spaces become normal indentation.",
+  "author": "Jan Sandström",
+  "authorUrl": "https://github.com/PixeroJan",
+  "isDesktopOnly": false
+}
