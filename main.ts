@@ -8,47 +8,72 @@ const DEFAULT_SETTINGS: IndentPluginSettings = {
 	enabled: true,
 };
 
-const ZWNJ = "\u200C";
+const LEGACY_MARKERS = new Set(["\u00A0", "\u2009"]); // NBSP, THIN SPACE
+const MARKER = "\u200C"; // ZWNJ
 
 function isFenceLine(text: string): boolean {
 	return /^\s{0,3}(?:```|~~~)/.test(text);
+}
+
+function isMathFenceLine(text: string): boolean {
+	return /^\s{0,3}(?:\$\$|\\\[|\\\])\s*$/.test(text);
 }
 
 function looksLikeListOrQuote(text: string): boolean {
 	return /^(?:[-+*]\s+|\d+[.)]\s+|>\s+)/.test(text);
 }
 
-type LineState = { skip: boolean };
+function stripLeadingMarker(text: string): { text: string; hadMarker: boolean } {
+	const first = text[0];
+	if (!first) return { text, hadMarker: false };
+	if (first === MARKER || LEGACY_MARKERS.has(first)) {
+		return { text: text.slice(1), hadMarker: true };
+	}
+	return { text, hadMarker: false };
+}
 
 function normalizeIndentedLines(editor: Editor) {
 	let insideFence = false;
-	editor.processLines<LineState>(
-		(_, text) => {
-			if (isFenceLine(text)) {
-				insideFence = !insideFence;
-				return { skip: true };
-			}
-			return { skip: insideFence };
-		},
-		(line, text, state) => {
-			if (!state || state.skip) return;
-			if (text.startsWith(ZWNJ)) return;
+	let insideMath = false;
+	const lineCount = editor.lineCount();
 
-			const match = text.match(/^[\t ]+/);
-			if (!match) return;
-			const leading = match[0];
-			const rest = text.slice(leading.length);
-			const hasTab = leading.includes("\t");
-			if (!hasTab && leading.length < 4) return;
-			if (isFenceLine(rest) || looksLikeListOrQuote(rest)) return;
+	for (let line = 0; line < lineCount; line++) {
+		const original = editor.getLine(line);
+		const stripped = stripLeadingMarker(original);
+		const text = stripped.text;
 
-			return {
-				from: { line, ch: 0 },
-				to: { line, ch: leading.length },
-				text: ZWNJ + leading,
-			};
+		if (isFenceLine(text)) {
+			insideFence = !insideFence;
+			continue;
 		}
-	);
+		if (isMathFenceLine(text)) {
+			insideMath = !insideMath;
+			continue;
+		}
+		if (insideFence || insideMath) continue;
+
+		const match = text.match(/^[\t ]+/);
+		const leading = match ? match[0] : "";
+		const rest = match ? text.slice(leading.length) : text;
+		const hasTab = leading.includes("\t");
+		const isListOrQuote = looksLikeListOrQuote(rest);
+
+		if (!text.trim()) {
+			if (stripped.hadMarker && text !== original) editor.setLine(line, text);
+			continue;
+		}
+
+		if (isListOrQuote || isFenceLine(rest)) {
+			if (stripped.hadMarker && text !== original) editor.setLine(line, text);
+			continue;
+		}
+		if (!match || (!hasTab && leading.length < 4)) {
+			if (stripped.hadMarker && text !== original) editor.setLine(line, text);
+			continue;
+		}
+		const updated = MARKER + leading + rest;
+		if (updated !== original) editor.setLine(line, updated);
+	}
 }
 
 export default class IndentPlugin extends Plugin {
@@ -64,8 +89,26 @@ export default class IndentPlugin extends Plugin {
 				if (this.applying) return;
 
 				this.applying = true;
+				setTimeout(() => {
+					try {
+						normalizeIndentedLines(editor);
+					} finally {
+						this.applying = false;
+					}
+				}, 0);
+			})
+		);
+
+		this.registerEvent(
+			this.app.workspace.on("file-open", () => {
+				if (!this.settings.enabled) return;
+				if (this.applying) return;
+				const view = this.app.workspace.getActiveViewOfType(MarkdownView);
+				if (!view) return;
+
+				this.applying = true;
 				try {
-					normalizeIndentedLines(editor);
+					this.cleanZwnjFromActiveEditor();
 				} finally {
 					setTimeout(() => {
 						this.applying = false;
@@ -93,7 +136,8 @@ export default class IndentPlugin extends Plugin {
 
 		for (let line = 0; line < lineCount; line++) {
 			const text = editor.getLine(line);
-			if (text.startsWith(ZWNJ)) {
+			const first = text[0];
+			if (first && (first === MARKER || LEGACY_MARKERS.has(first))) {
 				changes.push({ line, text: text.slice(1) });
 			}
 		}

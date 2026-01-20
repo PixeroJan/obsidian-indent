@@ -27,40 +27,62 @@ var import_obsidian = require("obsidian");
 var DEFAULT_SETTINGS = {
   enabled: true
 };
-var ZWNJ = "\u200C";
+var LEGACY_MARKERS = /* @__PURE__ */ new Set(["\xA0", "\u2009"]);
+var MARKER = "\u200C";
 function isFenceLine(text) {
   return /^\s{0,3}(?:```|~~~)/.test(text);
+}
+function isMathFenceLine(text) {
+  return /^\s{0,3}(?:\$\$|\\\[|\\\])\s*$/.test(text);
 }
 function looksLikeListOrQuote(text) {
   return /^(?:[-+*]\s+|\d+[.)]\s+|>\s+)/.test(text);
 }
+function stripLeadingMarker(text) {
+  const first = text[0];
+  if (!first) return { text, hadMarker: false };
+  if (first === MARKER || LEGACY_MARKERS.has(first)) {
+    return { text: text.slice(1), hadMarker: true };
+  }
+  return { text, hadMarker: false };
+}
 function normalizeIndentedLines(editor) {
   let insideFence = false;
-  editor.processLines(
-    (_, text) => {
-      if (isFenceLine(text)) {
-        insideFence = !insideFence;
-        return { skip: true };
-      }
-      return { skip: insideFence };
-    },
-    (line, text, state) => {
-      if (!state || state.skip) return;
-      if (text.startsWith(ZWNJ)) return;
-      const match = text.match(/^[\t ]+/);
-      if (!match) return;
-      const leading = match[0];
-      const rest = text.slice(leading.length);
-      const hasTab = leading.includes("	");
-      if (!hasTab && leading.length < 4) return;
-      if (isFenceLine(rest) || looksLikeListOrQuote(rest)) return;
-      return {
-        from: { line, ch: 0 },
-        to: { line, ch: leading.length },
-        text: ZWNJ + leading
-      };
+  let insideMath = false;
+  const lineCount = editor.lineCount();
+  for (let line = 0; line < lineCount; line++) {
+    const original = editor.getLine(line);
+    const stripped = stripLeadingMarker(original);
+    const text = stripped.text;
+    if (isFenceLine(text)) {
+      insideFence = !insideFence;
+      continue;
     }
-  );
+    if (isMathFenceLine(text)) {
+      insideMath = !insideMath;
+      continue;
+    }
+    if (insideFence || insideMath) continue;
+    const match = text.match(/^[\t ]+/);
+    const leading = match ? match[0] : "";
+    const rest = match ? text.slice(leading.length) : text;
+    const hasTab = leading.includes("	");
+    const isListOrQuote = looksLikeListOrQuote(rest);
+    if (!text.trim()) {
+      if (stripped.hadMarker && text !== original) editor.setLine(line, text);
+      continue;
+    }
+    if (isListOrQuote || isFenceLine(rest)) {
+      if (stripped.hadMarker && text !== original) editor.setLine(line, text);
+      continue;
+    }
+    if (!match || !hasTab && leading.length < 4) {
+      if (stripped.hadMarker && text !== original) editor.setLine(line, text);
+      continue;
+    }
+    const updated = MARKER + leading + rest;
+    if (updated !== original) editor.setLine(line, updated);
+  }
 }
 var IndentPlugin = class extends import_obsidian.Plugin {
   constructor() {
@@ -74,8 +96,24 @@ var IndentPlugin = class extends import_obsidian.Plugin {
         if (!this.settings.enabled) return;
         if (this.applying) return;
         this.applying = true;
+        setTimeout(() => {
+          try {
+            normalizeIndentedLines(editor);
+          } finally {
+            this.applying = false;
+          }
+        }, 0);
+      })
+    );
+    this.registerEvent(
+      this.app.workspace.on("file-open", () => {
+        if (!this.settings.enabled) return;
+        if (this.applying) return;
+        const view = this.app.workspace.getActiveViewOfType(import_obsidian.MarkdownView);
+        if (!view) return;
+        this.applying = true;
         try {
-          normalizeIndentedLines(editor);
+          this.cleanZwnjFromActiveEditor();
         } finally {
           setTimeout(() => {
             this.applying = false;
@@ -98,7 +136,8 @@ var IndentPlugin = class extends import_obsidian.Plugin {
     const changes = [];
     for (let line = 0; line < lineCount; line++) {
       const text = editor.getLine(line);
-      if (text.startsWith(ZWNJ)) {
+      const first = text[0];
+      if (first && (first === MARKER || LEGACY_MARKERS.has(first))) {
         changes.push({ line, text: text.slice(1) });
       }
     }
