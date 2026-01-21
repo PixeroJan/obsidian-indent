@@ -112,13 +112,13 @@ var IndentPlugin = class extends import_obsidian.Plugin {
         const view = this.app.workspace.getActiveViewOfType(import_obsidian.MarkdownView);
         if (!view) return;
         this.applying = true;
-        try {
-          this.cleanZwnjFromActiveEditor();
-        } finally {
-          setTimeout(() => {
+        setTimeout(() => {
+          try {
+            normalizeIndentedLines(view.editor);
+          } finally {
             this.applying = false;
-          }, 0);
-        }
+          }
+        }, 0);
       })
     );
     this.addCommand({
