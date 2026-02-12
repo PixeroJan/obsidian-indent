@@ -79,6 +79,8 @@ function normalizeIndentedLines(editor: Editor) {
 export default class IndentPlugin extends Plugin {
 	private settings!: IndentPluginSettings;
 	private applying = false;
+	private readonly maxNormalizeRetries = 4;
+	private readonly normalizeRetryDelayMs = 50;
 
 	async onload() {
 		await this.loadSettings();
@@ -86,34 +88,25 @@ export default class IndentPlugin extends Plugin {
 		this.registerEvent(
 			this.app.workspace.on("editor-change", (editor) => {
 				if (!this.settings.enabled) return;
-				if (this.applying) return;
-
-				this.applying = true;
-				setTimeout(() => {
-					try {
-						normalizeIndentedLines(editor);
-					} finally {
-						this.applying = false;
-					}
-				}, 0);
+				this.normalizeEditorWithRetries(editor);
 			})
 		);
 
 		this.registerEvent(
 			this.app.workspace.on("file-open", () => {
 				if (!this.settings.enabled) return;
-				if (this.applying) return;
 				const view = this.app.workspace.getActiveViewOfType(MarkdownView);
 				if (!view) return;
+				this.normalizeEditorWithRetries(view.editor);
+			})
+		);
 
-				this.applying = true;
-				try {
-					this.cleanZwnjFromActiveEditor();
-				} finally {
-					setTimeout(() => {
-						this.applying = false;
-					}, 0);
-				}
+		this.registerEvent(
+			this.app.workspace.on("active-leaf-change", () => {
+				if (!this.settings.enabled) return;
+				const view = this.app.workspace.getActiveViewOfType(MarkdownView);
+				if (!view) return;
+				this.normalizeEditorWithRetries(view.editor);
 			})
 		);
 
@@ -146,6 +139,30 @@ export default class IndentPlugin extends Plugin {
 		for (const change of changes) {
 			editor.setLine(change.line, change.text);
 		}
+	}
+
+	private normalizeEditorWithRetries(editor: Editor, attempt = 0) {
+		if (this.applying) return;
+
+		setTimeout(() => {
+			if (this.applying) return;
+			this.applying = true;
+
+			try {
+				const lineCount = editor.lineCount();
+				if (lineCount === 0 && attempt < this.maxNormalizeRetries) {
+					this.applying = false;
+					setTimeout(
+						() => this.normalizeEditorWithRetries(editor, attempt + 1),
+						this.normalizeRetryDelayMs
+					);
+					return;
+				}
+				normalizeIndentedLines(editor);
+			} finally {
+				this.applying = false;
+			}
+		}, 0);
 	}
 
 	async updateExtension() {
