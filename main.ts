@@ -158,7 +158,20 @@ export default class IndentPlugin extends Plugin {
 					);
 					return;
 				}
+
+				// Save cursor so setLine() doesn't clobber it
+				const cursor = editor.getCursor();
+				const hadMarkerBefore = (() => {
+					const first = editor.getLine(cursor.line)?.[0];
+					return first === MARKER || (first != null && LEGACY_MARKERS.has(first));
+				})();
+
 				normalizeIndentedLines(editor);
+
+				// Restore cursor, adjusting for added/removed marker
+				const hasMarkerAfter = editor.getLine(cursor.line)?.[0] === MARKER;
+				const delta = (hasMarkerAfter ? 1 : 0) - (hadMarkerBefore ? 1 : 0);
+				editor.setCursor({ line: cursor.line, ch: Math.max(0, cursor.ch + delta) });
 			} finally {
 				this.applying = false;
 			}
