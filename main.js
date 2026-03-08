@@ -49,11 +49,24 @@ function stripLeadingMarker(text) {
 function normalizeIndentedLines(editor) {
   let insideFence = false;
   let insideMath = false;
+  let frontmatterEnd = -1;
   const lineCount = editor.lineCount();
+  if (lineCount > 0 && editor.getLine(0).trim() === "---") {
+    for (let i = 1; i < lineCount; i++) {
+      if (editor.getLine(i).trim() === "---") {
+        frontmatterEnd = i;
+        break;
+      }
+    }
+  }
   for (let line = 0; line < lineCount; line++) {
     const original = editor.getLine(line);
     const stripped = stripLeadingMarker(original);
     const text = stripped.text;
+    if (frontmatterEnd > 0 && line <= frontmatterEnd) {
+      if (stripped.hadMarker && text !== original) editor.setLine(line, text);
+      continue;
+    }
     if (isFenceLine(text)) {
       insideFence = !insideFence;
       continue;

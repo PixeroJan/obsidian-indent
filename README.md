@@ -8,7 +8,7 @@ Obsidian’s Markdown parser turns any line that starts with 4+ spaces or a tab 
 
 - When a line begins with a tab or 4+ spaces, the plugin prefixes the indentation with a zero‑width non‑joiner (ZWNJ, U+200C).
 - That invisible character breaks the “indented code block” rule, but keeps the indentation visible.
-- Lines inside fenced code blocks (``` or ~~~), lists, and blockquotes are left untouched.
+- Lines inside YAML frontmatter, fenced code blocks (``` or ~~~), lists, and blockquotes are left untouched.
 
 The change is applied in the editor only, right after edits, so you can keep using Tab normally.
 
