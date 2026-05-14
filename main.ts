@@ -128,7 +128,7 @@ export default class IndentPlugin extends Plugin {
 		);
 
 		this.addCommand({
-			id: "indent-clean-zwnj",
+			id: "clean-zwnj",
 			name: "Remove indentation markers (ZWNJ) from current note",
 			callback: () => this.cleanZwnjFromActiveEditor(),
 		});
@@ -161,7 +161,7 @@ export default class IndentPlugin extends Plugin {
 	private normalizeEditorWithRetries(editor: Editor, attempt = 0) {
 		if (this.applying) return;
 
-		setTimeout(() => {
+		window.setTimeout(() => {
 			if (this.applying) return;
 			this.applying = true;
 
@@ -169,7 +169,7 @@ export default class IndentPlugin extends Plugin {
 				const lineCount = editor.lineCount();
 				if (lineCount === 0 && attempt < this.maxNormalizeRetries) {
 					this.applying = false;
-					setTimeout(
+					window.setTimeout(
 						() => this.normalizeEditorWithRetries(editor, attempt + 1),
 						this.normalizeRetryDelayMs
 					);
@@ -211,7 +211,8 @@ export default class IndentPlugin extends Plugin {
 
 
 	async loadSettings() {
-		this.settings = Object.assign({}, DEFAULT_SETTINGS, await this.loadData());
+		const data = (await this.loadData()) as Partial<IndentPluginSettings> | null;
+		this.settings = Object.assign({}, DEFAULT_SETTINGS, data ?? {});
 	}
 
 	async saveSettings() {

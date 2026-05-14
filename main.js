@@ -129,7 +129,7 @@ var IndentPlugin = class extends import_obsidian.Plugin {
       })
     );
     this.addCommand({
-      id: "indent-clean-zwnj",
+      id: "clean-zwnj",
       name: "Remove indentation markers (ZWNJ) from current note",
       callback: () => this.cleanZwnjFromActiveEditor()
     });
@@ -155,14 +155,14 @@ var IndentPlugin = class extends import_obsidian.Plugin {
   }
   normalizeEditorWithRetries(editor, attempt = 0) {
     if (this.applying) return;
-    setTimeout(() => {
+    window.setTimeout(() => {
       if (this.applying) return;
       this.applying = true;
       try {
         const lineCount = editor.lineCount();
         if (lineCount === 0 && attempt < this.maxNormalizeRetries) {
           this.applying = false;
-          setTimeout(
+          window.setTimeout(
             () => this.normalizeEditorWithRetries(editor, attempt + 1),
             this.normalizeRetryDelayMs
           );
@@ -192,7 +192,8 @@ var IndentPlugin = class extends import_obsidian.Plugin {
     await this.saveSettings();
   }
   async loadSettings() {
-    this.settings = Object.assign({}, DEFAULT_SETTINGS, await this.loadData());
+    const data = await this.loadData();
+    this.settings = Object.assign({}, DEFAULT_SETTINGS, data ?? {});
   }
   async saveSettings() {
     await this.saveData(this.settings);
